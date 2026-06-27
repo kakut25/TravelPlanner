@@ -120,3 +120,18 @@
 .metric.loading {
   color: #aa8a14;
 }
+
+.chat-panel { display: flex; flex-direction: column; max-height: 70vh; }
+.messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px; }
+.msg { display: flex; flex-direction: column; gap: 6px; }
+.msg.user { align-items: flex-end; }
+.msg .bubble { padding: 8px 10px; border-radius: 10px; font-size: 14px; max-width: 90%; }
+.msg.user .bubble { background: #2f6bff; color: #fff; }
+.msg.assistant .bubble { background: #f0f3fa; color: #16203a; }
+.proposal-card { border: 1px solid #e2e7f1; border-radius: 8px; padding: 10px; font-size: 13px; }
+.swap-line { margin-bottom: 2px; }
+.proposal-card .reason { color: #555; margin: 4px 0; }
+.proposal-card .delta { color: #14a37f; font-weight: 600; }
+.proposal-card button { margin-top: 6px; }
+.chat-input { display: flex; gap: 6px; margin-top: 8px; }
+.chat-input input { flex: 1; padding: 8px; box-sizing: border-box; }
