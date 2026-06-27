@@ -1,4 +1,4 @@
-import type { Plan, Stop, Leg, JourneyResult } from './types'
+import type { Plan, Stop, Leg, JourneyResult, Place } from './types'
 import type { Co2Model } from '../co2/model'
 import { deriveSegmentDistances } from './distance'
 import { haversineM, geoRef } from '../utils/geo'
@@ -76,4 +76,17 @@ export async function deriveLegs(
     legs.push(leg)
   }
   return legs
+}
+
+/** 複数 Stop の場所を一括差し替え（id・滞在は維持、純粋・不変）。 */
+export function substituteStops(
+  plan: Plan,
+  swaps: { stopId: string; place: Place }[],
+): Plan {
+  const byId = new Map(swaps.map((s) => [s.stopId, s.place]))
+  const stops = plan.stops.map((s) => {
+    const place = byId.get(s.id)
+    return place ? { ...s, place } : s
+  })
+  return { ...plan, stops }
 }
