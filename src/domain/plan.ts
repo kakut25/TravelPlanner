@@ -1,0 +1,79 @@
+import type { Plan, Stop, Leg, JourneyResult } from './types'
+import type { Co2Model } from '../co2/model'
+import { deriveSegmentDistances } from './distance'
+import { haversineM, geoRef } from '../utils/geo'
+
+let seq = 0
+const nextId = () => `id-${seq++}`
+
+export function createPlan(title: string, date: string): Plan {
+  return { id: nextId(), title, date, stops: [] }
+}
+
+export function addStop(plan: Plan, stop: Stop): Plan {
+  return { ...plan, stops: [...plan.stops, stop] }
+}
+
+export function removeStop(plan: Plan, stopId: string): Plan {
+  return { ...plan, stops: plan.stops.filter((s) => s.id !== stopId) }
+}
+
+export function reorderStops(plan: Plan, from: number, to: number): Plan {
+  const stops = [...plan.stops]
+  const [moved] = stops.splice(from, 1)
+  stops.splice(to, 0, moved)
+  return { ...plan, stops }
+}
+
+type Fetcher = (from: string, to: string) => Promise<JourneyResult[]>
+
+/**
+ * 隣接 Stop 間を経路探索して Leg 配列を導出する。
+ * 経路が見つからない区間は haversine ベースの徒歩 Leg にフォールバックする。
+ * I/O は fetchJourneys に注入し、純粋にテスト可能にしている。
+ */
+export async function deriveLegs(
+  stops: Stop[],
+  fetchJourneys: Fetcher,
+  co2: Co2Model,
+): Promise<Leg[]> {
+  const legs: Leg[] = []
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = stops[i]
+    const b = stops[i + 1]
+    let journeys: JourneyResult[] = []
+    try {
+      journeys = await fetchJourneys(geoRef(a.place), geoRef(b.place))
+    } catch {
+      journeys = []
+    }
+    const j = journeys[0]
+    let leg: Leg
+    if (j && j.segments.length > 0) {
+      const segments = deriveSegmentDistances(a.place, b.place, j.segments)
+      const distanceM = segments.reduce((s, x) => s + x.distanceM, 0)
+      leg = {
+        fromStopId: a.id,
+        toStopId: b.id,
+        segments,
+        durationSecs: j.durationSecs,
+        transferCount: j.transferCount,
+        distanceM,
+      }
+    } else {
+      const distanceM = haversineM(a.place.lat, a.place.lon, b.place.lat, b.place.lon)
+      const durationSecs = Math.round(distanceM / 1.3)
+      leg = {
+        fromStopId: a.id,
+        toStopId: b.id,
+        segments: [{ mode: 'walk', durationSecs, distanceM }],
+        durationSecs,
+        transferCount: 0,
+        distanceM,
+      }
+    }
+    leg.co2g = co2.estimateLeg(leg)
+    legs.push(leg)
+  }
+  return legs
+}
