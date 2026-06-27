@@ -1,6 +1,5 @@
 import { MetricsBar } from './components/MetricsBar'
 import { PlanEditor } from './components/PlanEditor'
-import { SuggestionsPanel } from './components/SuggestionsPanel'
 import './App.css'
 
 export default function App() {
@@ -9,7 +8,6 @@ export default function App() {
       <MetricsBar />
       <main className="layout">
         <PlanEditor />
-        <SuggestionsPanel />
       </main>
     </div>
   )
