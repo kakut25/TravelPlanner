@@ -1,8 +1,11 @@
-import type { Plan } from '../domain/types'
+import type { Plan, Leg } from '../domain/types'
 import type { Co2Model } from '../co2/model'
+import type { PlanMetrics } from '../domain/metrics'
 
 export interface PlanContext {
   co2: Co2Model
+  legs: Leg[]
+  metrics: PlanMetrics
 }
 
 export interface Suggestion {
@@ -16,5 +19,6 @@ export interface Suggestion {
 
 export interface SuggestionStrategy {
   id: string
-  generate(plan: Plan, ctx: PlanContext): Suggestion[]
+  /** 同期戦略も Promise を返してよい（registry が一律 await する）。 */
+  generate(plan: Plan, ctx: PlanContext): Suggestion[] | Promise<Suggestion[]>
 }

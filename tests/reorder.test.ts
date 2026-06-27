@@ -17,7 +17,7 @@ const plan: Plan = {
 
 describe('reorderStrategy', () => {
   it('suggests a shorter visit order keeping the first stop', () => {
-    const ctx = { co2: createEmissionModel() }
+    const ctx = { co2: createEmissionModel(), legs: [], metrics: { totalCo2g: 0, totalDistanceM: 0, totalDurationSecs: 0, hasUnknownCo2: false } }
     const suggestions = reorderStrategy.generate(plan, ctx)
     expect(suggestions).toHaveLength(1)
     const newOrder = suggestions[0].apply(plan).stops.map((s) => s.id)
@@ -30,6 +30,12 @@ describe('reorderStrategy', () => {
       ...plan,
       stops: [stop('a', 35.0, 139.0), stop('b', 35.05, 139.0), stop('c', 35.5, 139.0)],
     }
-    expect(reorderStrategy.generate(optimal, { co2: createEmissionModel() })).toHaveLength(0)
+    expect(
+      reorderStrategy.generate(optimal, {
+        co2: createEmissionModel(),
+        legs: [],
+        metrics: { totalCo2g: 0, totalDistanceM: 0, totalDurationSecs: 0, hasUnknownCo2: false },
+      }),
+    ).toHaveLength(0)
   })
 })

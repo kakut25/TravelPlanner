@@ -33,8 +33,10 @@ async function recompute(set: Setter, plan: Plan) {
   const legs = await deriveLegs(plan.stops, fetchJourneys, co2)
   if (myToken !== runToken) return // より新しい recompute が進行中なので破棄
   const metrics = computeMetrics(legs)
-  const suggestions = runStrategies(plan, { co2 })
-  set({ legs, metrics, suggestions, loading: false })
+  set({ legs, metrics }) // メトリクスを先に表示（LLM 提案は後追い）
+  const suggestions = await runStrategies(plan, { co2, legs, metrics })
+  if (myToken !== runToken) return
+  set({ suggestions, loading: false })
 }
 
 export const usePlanStore = create<PlanState>((set, get) => ({
