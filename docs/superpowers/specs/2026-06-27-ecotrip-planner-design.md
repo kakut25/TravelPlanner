@@ -19,6 +19,7 @@ CO2 推定ロジックと提案戦略の中身は後付けとし、インター�
 
 - 対象: 都市間移動 + 現地移動の **混在プラン**。
 - 交通手段: ほぼ電車・バス（徒歩含む）。手段の置換ではなく **訪問地の選び方・並べ方** で排出量を下げる。
+  Transit API はバスを広くカバーする（774 フィード中 480 がバス、バス事業者 446 社）。
 - アーキテクチャ: **フロントエンドのみの SPA**（React + Vite + TypeScript）。
   Transit API は認証不要・CORS 開放のためバックエンド不要。
 - データ取得: Transit API (`https://api.transit.ls8h.com`) — 経路探索・地点サジェスト・逆ジオコーディング。
@@ -107,10 +108,10 @@ API が距離を返さないため、以下で推定する（CO2 ロジック確
 CO2 と提案ロジックを **インターフェース越しに隔離** し、中身を後から差し込めるようにする。
 
 ```ts
-// co2/ — 後付け対象。MVP はスタブ実装。
+// co2/ — 距離 × 手段別係数で算出。係数表は定数として差し替え可能。
 interface Co2Model {
   id: string
-  estimateLeg(leg: Leg): number   // grams CO2。stub: Σ seg.distanceM × FACTOR[seg.mode]
+  estimateLeg(leg: Leg): number   // grams CO2。Σ (seg.distanceM / 1000) × FACTOR[seg.mode]
 }
 
 // suggestions/ — 戦略プラグイン。registry に登録して横展開。
@@ -138,6 +139,25 @@ type PlanContext = {
 }
 ```
 
+### CO2 排出係数（`co2/factors.ts`）
+
+`Co2Model` は距離 × 手段別係数で算出する。係数は定数表として持ち、調整可能にする。
+
+| mode | 係数 (g-CO2/km) | 根拠 |
+|---|---|---|
+| `rail` | 17 | 指定値 |
+| `subway` | 17 | 鉄道扱い（電化軌道系） |
+| `tram` | 17 | 鉄道扱い（電化軌道系） |
+| `bus` | 57 | 指定値 |
+| `walk` | 0 | 排出なし |
+| `transfer` | 0 | 移動を伴わない接続 |
+| `ferry` | TBD | MVP スコープ外。該当区間は CO2 不明として表示 |
+| `air` | TBD | MVP スコープ外。該当区間は CO2 不明として表示 |
+
+`CO2 = Σ (seg.distanceM / 1000) × FACTOR[seg.mode]`。
+**精度は距離導出（§4）に支配される**ため、距離推定の妥当性確認を Phase 2 の検証項目とする。
+係数未定の mode（ferry/air）を含む Leg は `co2g: undefined` とし、プラン合計に「一部不明」と注記する。
+
 ### 提案戦略
 
 | 戦略 | 段階 | 内容 | API 利用 |
@@ -162,7 +182,8 @@ src/
     metrics.ts            プラン集計（総 CO2/時間/距離）
   co2/
     model.ts              Co2Model インターフェース
-    stubModel.ts          MVP スタブ（距離 × 固定係数）。後で本実装に差し替え
+    factors.ts            手段別 CO2 係数表（rail 17 / bus 57 / walk 0 …）
+    emissionModel.ts      Co2Model 実装（距離 × 係数）
   suggestions/
     strategy.ts           SuggestionStrategy / Suggestion インターフェース
     reorder.ts            訪問順最適化
@@ -229,13 +250,14 @@ src/
 |---|---|---|
 | 0 | scaffold + `api/transit.ts` + `PlaceSearch`（地点オートコンプリート） | — |
 | 1 | 区間エディタ（追加/削除/並替）+ Leg 自動導出（plan API）+ `distance.ts` | — |
-| 2 | `MetricsBar` + 提案エンジン（`reorderStrategy`） | **スタブ**（距離 × 固定係数） |
-| 3 | `substitutePlaceStrategy` + 地図 + 永続化 | 本実装に差し替え |
+| 2 | `MetricsBar` + 提案エンジン（`reorderStrategy`）+ `emissionModel`（rail 17 / bus 57） | **実装** |
+| 3 | `substitutePlaceStrategy` + 地図 + 永続化 + ferry/air 係数 | 係数追加 |
 
-骨格（Phase 0–2）完成後、`co2/stubModel.ts` を本物に置換するだけで全体が機能する。
+CO2 係数は確定済み（鉄道/バス）。残る不確実性は距離導出の精度（§4）であり、Phase 2 で検証する。
 
 ## 12. 未決事項 / 後で精緻化
 
-- CO2 係数表・手段別公称速度の具体値（CO2 ロジック実装時に確定）。
-- 距離導出の精度（直線 + 検出率 vs 実距離）— Phase 2 で妥当性を確認。
+- 手段別公称速度の具体値（距離導出に使用）。鉄道は在来線/新幹線で大きく異なるため Phase 2 で調整。
+- 距離導出の精度（時間 × 速度 + haversine 補正 vs 実距離）— Phase 2 で妥当性を確認。CO2 精度を直接左右する。
+- ferry/air の CO2 係数（Phase 3）。
 - substitute 戦略の「同カテゴリ」判定基準（`purposeTag` か API の `kind` か）。
