@@ -28,6 +28,20 @@ export function reorderStops(plan: Plan, from: number, to: number): Plan {
 type Fetcher = (from: string, to: string) => Promise<JourneyResult[]>
 
 /**
+ * 最適なジャーニーを選ぶ。API は所要時間順に並べないため先頭採用は不可。
+ * transit 区間を持つ候補を優先し、その中で所要時間最小を返す。
+ * 全候補が transit 区間を持たない場合は所要時間最小をそのまま返す（呼び出し側で徒歩フォールバック）。
+ */
+export function selectJourney(journeys: JourneyResult[]): JourneyResult | undefined {
+  const withSegments = journeys.filter((j) => j.segments.length > 0)
+  const pool = withSegments.length > 0 ? withSegments : journeys
+  return pool.reduce<JourneyResult | undefined>(
+    (best, j) => (!best || j.durationSecs < best.durationSecs ? j : best),
+    undefined,
+  )
+}
+
+/**
  * 隣接 Stop 間を経路探索して Leg 配列を導出する。
  * 経路が見つからない区間は haversine ベースの徒歩 Leg にフォールバックする。
  * I/O は fetchJourneys に注入し、純粋にテスト可能にしている。
@@ -47,7 +61,7 @@ export async function deriveLegs(
     } catch {
       journeys = []
     }
-    const j = journeys[0]
+    const j = selectJourney(journeys)
     let leg: Leg
     if (j && j.segments.length > 0) {
       const segments = deriveSegmentDistances(a.place, b.place, j.segments)

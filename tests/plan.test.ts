@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { createPlan, addStop, removeStop, reorderStops, deriveLegs } from '../src/domain/plan'
+import {
+  createPlan,
+  addStop,
+  removeStop,
+  reorderStops,
+  deriveLegs,
+  selectJourney,
+} from '../src/domain/plan'
 import { createEmissionModel } from '../src/co2/emissionModel'
 import type { Stop, JourneyResult } from '../src/domain/types'
 
@@ -47,5 +54,43 @@ describe('deriveLegs', () => {
     const legs = await deriveLegs([a, b], fetcher, co2)
     expect(legs[0].segments[0].mode).toBe('walk')
     expect(legs[0].co2g).toBe(0)
+  })
+
+  it('picks the fastest journey, not the first (API is not sorted by duration)', async () => {
+    const seg = (secs: number): JourneyResult => ({
+      durationSecs: secs,
+      transferCount: 0,
+      segments: [{ mode: 'rail', routeName: 'r', durationSecs: secs }],
+    })
+    // 先頭が遅い遠回り、末尾が最速、という API 順序を再現
+    const fetcher = async (): Promise<JourneyResult[]> => [seg(10003), seg(2727), seg(2512)]
+    const legs = await deriveLegs([a, b], fetcher, co2)
+    expect(legs[0].durationSecs).toBe(2512)
+  })
+})
+
+describe('selectJourney', () => {
+  const transit = (secs: number): JourneyResult => ({
+    durationSecs: secs,
+    transferCount: 0,
+    segments: [{ mode: 'rail', durationSecs: secs }],
+  })
+  const empty = (secs: number): JourneyResult => ({
+    durationSecs: secs,
+    transferCount: 0,
+    segments: [],
+  })
+
+  it('returns undefined for an empty list', () => {
+    expect(selectJourney([])).toBeUndefined()
+  })
+
+  it('prefers a journey with transit segments over a faster empty one', () => {
+    const picked = selectJourney([empty(100), transit(2512)])
+    expect(picked?.durationSecs).toBe(2512)
+  })
+
+  it('falls back to the fastest empty journey when none have segments', () => {
+    expect(selectJourney([empty(900), empty(500)])?.durationSecs).toBe(500)
   })
 })
