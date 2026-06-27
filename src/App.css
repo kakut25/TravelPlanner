@@ -117,3 +117,6 @@
 .empty {
   color: #999;
 }
+.metric.loading {
+  color: #aa8a14;
+}

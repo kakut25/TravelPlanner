@@ -23,9 +23,15 @@ interface PlanState {
 
 type Setter = (partial: Partial<PlanState>) => void
 
+// 連続操作で recompute が重なったとき、古い完了が新しい結果を上書きしないよう
+// 最新呼び出しのトークンだけを反映する（非同期レース対策）。
+let runToken = 0
+
 async function recompute(set: Setter, plan: Plan) {
+  const myToken = ++runToken
   set({ plan, loading: true })
   const legs = await deriveLegs(plan.stops, fetchJourneys, co2)
+  if (myToken !== runToken) return // より新しい recompute が進行中なので破棄
   const metrics = computeMetrics(legs)
   const suggestions = runStrategies(plan, { co2 })
   set({ legs, metrics, suggestions, loading: false })
