@@ -1,4 +1,4 @@
-import type { Stop, Leg, Mode } from '../domain/types'
+import type { Stop, Leg, Segment, Mode } from '../domain/types'
 import { secsToDuration } from '../utils/time'
 
 const MODE_ICON: Record<Mode, string> = {
@@ -10,6 +10,12 @@ const MODE_ICON: Record<Mode, string> = {
   air: '✈️',
   walk: '🚶',
   transfer: '🔁',
+}
+
+/** 区間を代表する1本（最も乗車時間が長いセグメント）を返す。乗換の詳細は乗換回数で補う。 */
+function primarySegment(leg: Leg): Segment | undefined {
+  if (leg.segments.length === 0) return undefined
+  return leg.segments.reduce((a, b) => (b.durationSecs > a.durationSecs ? b : a))
 }
 
 export function StopRow({
@@ -31,19 +37,26 @@ export function StopRow({
           ×
         </button>
       </div>
-      {leg && (
-        <div className="leg">
-          {leg.segments.map((s, i) => (
-            <span key={i} className="seg">
-              {MODE_ICON[s.mode]} {s.routeName ?? s.mode}
-            </span>
-          ))}
-          <span className="leg-meta">
-            {secsToDuration(leg.durationSecs)} / {(leg.distanceM / 1000).toFixed(1)}km /{' '}
-            {leg.co2g === undefined ? 'CO2不明' : `${Math.round(leg.co2g)}g`}
-          </span>
-        </div>
-      )}
+      {leg &&
+        (() => {
+          const primary = primarySegment(leg)
+          return (
+            <div className="leg">
+              {primary && (
+                <span className="seg">
+                  {MODE_ICON[primary.mode]} {primary.routeName ?? primary.mode}
+                </span>
+              )}
+              {leg.transferCount > 0 && (
+                <span className="transfer">乗換{leg.transferCount}回</span>
+              )}
+              <span className="leg-meta">
+                {secsToDuration(leg.durationSecs)} / {(leg.distanceM / 1000).toFixed(1)}km /{' '}
+                {leg.co2g === undefined ? 'CO2不明' : `${Math.round(leg.co2g)}g`}
+              </span>
+            </div>
+          )
+        })()}
     </div>
   )
 }
